@@ -172,14 +172,14 @@ Ledgerly is a full-stack personal finance management application built with mode
 - `api.ts`: **Base Axios client** with:
   - `withCredentials: true` for cookies
   - Request interceptor: calls `initCsrf` before POST/PUT/PATCH/DELETE
-  - Response interceptor: 401 triggers `/auth/refresh` and retry; failed refresh clears state and redirects
+  - Response interceptor: protected-request 401s share one `/auth/refresh` and retry once; an invalid refresh ends the session, while a connection or server failure does not
 - `auth.ts`: Auth API calls (login, signup, logout, `initCsrf` to fetch `/auth/csrf-token`)
 - `transactions.ts`, `accounts.ts`, `budget.ts`, `debts.ts`, `recurring.ts`, `reports.ts`: CRUD and domain-specific calls
 - `ai.ts`: AI endpoints (`uploadReceiptImage`, `uploadAudioFile`, parse functions)
 
 #### Hooks (`src/hooks/`)
-- `useAuth.ts`: Manages current user, login, signup, logout (calls `/auth/me` on mount)
-- `useAuthRedirect.ts`: Auto-redirects unauthenticated users to `/login`
+- `useAuth.ts` and `AuthContext.tsx`: Share session state and login, signup, and logout actions
+- `AuthGate.tsx`: Checks protected-route sessions, redirects confirmed unauthenticated users, and offers retry when the backend is unavailable
 - `useNotificationTriggers.ts`: Polls for budget/debt/recurring alerts
 - `useCurrencyFormatter.ts`: Format amounts by user's currency
 - `useOnboardingKeyboard.ts`: Keyboard nav for onboarding steps
@@ -196,7 +196,7 @@ Ledgerly is a full-stack personal finance management application built with mode
 6. Subsequent requests rely on cookies (no Authorization header/localStorage tokens)
 7. Backend validates JWT on protected routes
 8. 401 triggers /auth/refresh; cookies are rotated
-9. Failed refresh clears client state and redirects to /login
+9. A 401 from refresh ends the session and redirects to /login; network, timeout, and server failures leave it intact and can be retried
 ```
 
 ### Transaction Creation Flow

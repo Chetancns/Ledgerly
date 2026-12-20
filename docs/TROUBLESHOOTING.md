@@ -4,6 +4,7 @@ This guide helps you diagnose and resolve common issues when developing or runni
 
 ## Table of Contents
 
+- [Production App Slow After Idle](#production-app-slow-after-idle)
 - [Installation Issues](#installation-issues)
 - [Database Issues](#database-issues)
 - [Backend Issues](#backend-issues)
@@ -12,6 +13,19 @@ This guide helps you diagnose and resolve common issues when developing or runni
 - [Build & Deployment Issues](#build--deployment-issues)
 - [Performance Issues](#performance-issues)
 - [Common Error Messages](#common-error-messages)
+
+---
+
+## Production App Slow After Idle
+
+Render's [free web services](https://render.com/docs/free#spinning-down-on-idle) spin down after 15 minutes without inbound traffic and typically take about a minute to start on the next request. Verify the service's **compute plan** in Render; a paid service does not have this free-tier idle limitation. An uptime monitor making regular inbound requests can keep the service active, so its target and interval matter.
+
+1. Reproduce after a known idle period and again while the backend is warm. If testing spin-down, account for monitor traffic; do not disable monitoring without understanding its impact.
+2. In the browser's Network tab, preserve the log and note request paths, statuses, and timings for `/auth/me`, `/auth/refresh`, `/auth/csrf-token`, and dashboard requests. Do not share cookies, authorization headers, tokens, or private response bodies.
+3. Compare the timestamps with Render service events, startup/application logs, database connectivity errors, and uptime-monitor incident history. A 503 indicates unavailability but does not by itself prove a cold start or identify the failing component.
+4. A 401 from refresh indicates an invalid or expired session and prompts login. During session startup, a timeout, network error, or server error instead shows a connection message with **Try again**; this does not intentionally clear the session. Ordinary reads and refresh requests have a 90-second per-request timeout, while AI operations and the legacy pay-early request retain their existing limits.
+
+If Render never spins down or the delay persists well after startup, investigate service and database errors rather than assuming sleep. Upgrading the Render service compute plan can remove free-tier idle spin-down, but does not fix application or database failures.
 
 ---
 

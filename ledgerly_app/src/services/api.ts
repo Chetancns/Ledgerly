@@ -1,24 +1,30 @@
-// src/services/api.ts
-import axios from "axios";
+import axios, { AxiosError, InternalAxiosRequestConfig } from "axios";
 import Cookies from "js-cookie";
 import { initCsrf } from "./auth";
 
 const BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "http://192.168.1.50:3001";
+const REQUEST_TIMEOUT = 90_000;
+export const SESSION_EXPIRED_EVENT = "ledgerly:session-expired";
 
 const api = axios.create({
   baseURL: BASE,
-  withCredentials: true, // must be true for cookies
+  withCredentials: true,
 });
 
-// REQUEST INTERCEPTOR: refresh CSRF for unsafe methods
+type RetriableRequest = InternalAxiosRequestConfig & { _retry?: boolean };
+
 api.interceptors.request.use(async (config) => {
-  if (!config.method) return config;
+  const method = config.method?.toLowerCase();
+  const path = config.url?.split("?")[0];
+  const isLongRunningGet = path === "/reports/ai-insights" || path === "/budgets/ai-suggestions";
+  // This legacy GET changes data, so a client timeout could leave its outcome uncertain.
+  const isPayment = /^\/debts\/[^/]+\/pay-early$/.test(path || "");
 
-  const method = config.method.toLowerCase();
-  const unsafeMethods = ["post", "put", "patch", "delete"];
+  if (!config.timeout && ((method === "get" && !isLongRunningGet && !isPayment) || path === "/auth/refresh")) {
+    config.timeout = REQUEST_TIMEOUT;
+  }
 
-  if (unsafeMethods.includes(method)) {
-    // ensure latest CSRF token
+  if (method && ["post", "put", "patch", "delete"].includes(method)) {
     const res = await initCsrf();
     const token = res.data?.csrfToken;
     if (token) {
@@ -26,84 +32,48 @@ api.interceptors.request.use(async (config) => {
         sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
         secure: process.env.NODE_ENV === "production",
       });
-      config.headers = config.headers || {};
       config.headers["X-CSRF-Token"] = token;
-      console.debug("[api] attached refreshed CSRF token:", token.slice(0,8) + "...");
     }
   }
 
   return config;
 });
 
-// RESPONSE INTERCEPTOR (same as before)
-let isRefreshing = false;
-let failedQueue: Array<{ resolve: Function; reject: Function; originalConfig: any }> = [];
+let refreshPromise: Promise<void> | null = null;
 
-const processQueue = (error: any = null) => {
-  failedQueue.forEach((p) => {
-    if (error) p.reject(error);
-    else p.resolve(api(p.originalConfig));
-  });
-  failedQueue = [];
-};
+function refreshSession(): Promise<void> {
+  if (!refreshPromise) {
+    refreshPromise = api.post("/auth/refresh")
+      .then(() => undefined)
+      .catch((error: unknown) => {
+        if (axios.isAxiosError(error) && error.response?.status === 401 &&
+            error.config?.url?.split("?")[0] === "/auth/refresh" && typeof window !== "undefined") {
+          window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+        }
+        throw error;
+      })
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+  return refreshPromise;
+}
 
 api.interceptors.response.use(
-  (res) => res,
-  async (err) => {
-    const original = err.config;
+  (response) => response,
+  async (error: AxiosError) => {
+    const original = error.config as RetriableRequest | undefined;
+    const path = original?.url?.split("?")[0];
+    const isAuthOperation = path === "/auth/refresh" || path === "/auth/login" ||
+      path === "/auth/register" || path === "/auth/logout" || path === "/auth/csrf-token";
 
-    if (err.response?.status === 401 && !original._retry) {
-      if (isRefreshing) {
-        return new Promise((resolve, reject) => {
-          failedQueue.push({ resolve, reject, originalConfig: original });
-        });
-      }
-
-      original._retry = true;
-      isRefreshing = true;
-
-      try {
-        await api.post("/auth/refresh");
-        processQueue(null);
-        return api(original);
-      } catch (refreshErr) {
-        processQueue(refreshErr);
-        // If refresh failed, clear client-side auth artifacts and redirect to login.
-        try {
-          if (typeof window !== "undefined") {
-            // remove any stored token/local state used by frontend
-            try {
-              localStorage.removeItem("accessToken");
-            } catch (e) {
-              console.debug("[api] failed clearing localStorage accessToken", e);
-            }
-
-            // remove CSRF cookie if present
-            try {
-              Cookies.remove("XSRF-TOKEN");
-            } catch (e) {
-              /* ignore */
-            }
-
-            // avoid redirect loops: only redirect if not already on auth pages
-            const pathname = window.location.pathname || "/";
-            const isAuthRoute = pathname.startsWith("/login") || pathname.startsWith("/signup") || pathname.startsWith("/auth");
-            if (!isAuthRoute) {
-              const next = encodeURIComponent(window.location.pathname + window.location.search);
-              window.location.href = `/login?next=${next}`;
-            }
-          }
-        } catch (e) {
-          console.debug("[api] error during refresh-failure cleanup", e);
-        }
-
-        return Promise.reject(refreshErr);
-      } finally {
-        isRefreshing = false;
-      }
+    if (error.response?.status !== 401 || !original || original._retry || isAuthOperation) {
+      return Promise.reject(error);
     }
 
-    return Promise.reject(err);
+    original._retry = true;
+    await refreshSession();
+    return api(original);
   }
 );
 
