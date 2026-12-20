@@ -34,7 +34,6 @@ import toast from "react-hot-toast";
 import TransactionForm from "./TransactionForm";
 import UploadReceipt from "./UploadReceipt";
 import UploadAudio from "./UploadAudio";
-import { useAuthRedirect } from "@/hooks/useAuthRedirect";
 import { useAuth } from "@/hooks/useAuth";
 import { useNotificationTriggers } from "@/hooks/useNotificationTriggers";
 import { useNotifications } from "@/context/NotificationContext";
@@ -126,7 +125,6 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   };
   const { user, loading, logoutapi } = useAuth();
   const { clearAll } = useNotifications();
-  useAuthRedirect(user, loading);
   
   // Only enable notification triggers once auth is confirmed to prevent
   // API calls (and resulting toasts) before the user is authenticated.

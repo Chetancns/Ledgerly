@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { useRouter } from "next/router";
 import Layout from "../components/Layout";
 import { useAuth } from "../hooks/useAuth";
 import { useTheme } from "@/context/ThemeContext";
@@ -25,7 +24,6 @@ import { Tag as TagIcon, TrendingUp, DollarSign, Package, ChevronDown } from "lu
 dayjs.extend(quarterOfYear);
 
 export default function TagInsightsPage() {
-  const router = useRouter();
   const { user, loading: authLoading } = useAuth();
   const { theme } = useTheme();
   const formatCurrency = useCurrencyFormatter();
@@ -45,12 +43,6 @@ export default function TagInsightsPage() {
   const [tagTrends, setTagTrends] = useState<TagTrend[]>([]);
   const [categoryBreakdown, setCategoryBreakdown] = useState<CategoryBreakdown[]>([]);
   const [showTagDropdown, setShowTagDropdown] = useState(false);
-
-  useEffect(() => {
-    if (!authLoading && !user) {
-      router.push("/login");
-    }
-  }, [user, authLoading, router]);
 
   useEffect(() => {
     if (user) {

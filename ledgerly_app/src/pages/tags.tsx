@@ -1,18 +1,9 @@
-import { useEffect } from "react";
-import { useRouter } from "next/router";
 import Layout from "../components/Layout";
 import TagManager from "../components/TagManager";
 import { useAuth } from "../hooks/useAuth";
 
 export default function TagsPage() {
-  const router = useRouter();
   const { user, loading } = useAuth();
-
-  useEffect(() => {
-    if (!loading && !user) {
-      router.push("/login");
-    }
-  }, [user, loading, router]);
 
   if (loading) {
     return (

@@ -8,6 +8,7 @@ import {
   Req,
   UseGuards,
   HttpCode,
+  UnauthorizedException,
 } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import { Response, Request } from "express";
@@ -81,7 +82,7 @@ export class AuthController {
     console.log("[AuthController] refresh called. incoming cookie present:", !!oldRefresh);
     if (!oldRefresh) {
       console.warn("[AuthController] refresh: no refresh cookie");
-      throw new Error("No refresh token");
+      throw new UnauthorizedException("No refresh token");
     }
 
     const { accessToken, refreshToken } = await this.auth.rotateRefreshToken(oldRefresh);
@@ -98,24 +99,18 @@ export class AuthController {
   async me(@Req() req: express.Request) {
     const payload = (req as any).user;
     console.log("[AuthController] me called, jwt payload:", payload);
-    try {
-      const dbUser = await this.userRepo.findOne({ where: { id: payload.sub } });
-      if (!dbUser) return { user: null };
-      // Return only safe fields (omit password + refresh hash)
-      return {
-        user: {
-          id: dbUser.id,
-          name: dbUser.name,
-          email: dbUser.email,
-          currency: dbUser.currency,
-          createdAt: dbUser.createdAt,
-          updatedAt: dbUser.updatedAt,
-        },
-      };
-    } catch (e) {
-      console.warn('[AuthController] me DB fetch failed:', e);
-      return { user: null };
-    }
+    const dbUser = await this.userRepo.findOne({ where: { id: payload.sub } });
+    if (!dbUser) return { user: null };
+    return {
+      user: {
+        id: dbUser.id,
+        name: dbUser.name,
+        email: dbUser.email,
+        currency: dbUser.currency,
+        createdAt: dbUser.createdAt,
+        updatedAt: dbUser.updatedAt,
+      },
+    };
   }
 
   @Post("logout")

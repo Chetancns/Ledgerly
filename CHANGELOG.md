@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Prevented expired-session refresh requests from waiting on themselves and leaving concurrent requests stuck.
+- Added a recoverable connection state for unavailable backends instead of showing a guest identity or logging users out on transient failures.
+- Made missing refresh cookies return 401 and database errors from the session endpoint surface as server errors.
+
 ## 2026-09-20
 
 ### Changed

@@ -376,7 +376,7 @@ src/
 └── index.css          # Global styles
 ```
 
-**HTTP/auth client:** `src/services/api.ts` sets `withCredentials: true` and, before any POST/PUT/PATCH/DELETE, calls `initCsrf` to refresh the `XSRF-TOKEN` cookie and attach `X-CSRF-Token`. Tokens live in HTTP-only cookies; 401s trigger `/auth/refresh` and failed refresh redirects to `/login`. Avoid manual Authorization headers or localStorage token storage—use the shared client/hooks.
+**HTTP/auth client:** `src/services/api.ts` sets `withCredentials: true` and, before any POST/PUT/PATCH/DELETE, calls `initCsrf` to refresh the `XSRF-TOKEN` cookie and attach `X-CSRF-Token`. Tokens live in HTTP-only cookies. Protected-request 401s share a refresh attempt; a refresh 401 redirects to login, while temporary connection or server failures preserve the session. The auth gate offers a retry when startup cannot reach the backend. Avoid manual Authorization headers or localStorage token storage—use the shared client/hooks.
 
 **Navigation:** `src/components/Layout.tsx` now groups Transactions + Recurring under a dropdown (desktop + mobile) and moves the remaining links into a “More” modal; reuse that pattern for new nav items.
 
