@@ -66,6 +66,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   const [mediaRecorder, setMediaRecorder] = useState<MediaRecorder | null>(null);  
   const [selectedImageFile, setSelectedImageFile] = useState<File | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const [uploadOptionsOpened, setUploadOptionsOpened] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false); // mobile "More"
   const [showDesktopMoreMenu, setShowDesktopMoreMenu] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
@@ -723,46 +724,32 @@ const stopRecording = () => {
         {/* Floating Expandable FAB */}
       {/* 🚀 Expandable Floating Action Button - Positioned for mobile nav */}
 <div className="fixed bottom-28 right-4 md:bottom-10 flex flex-col items-center gap-3 z-50">
-  {expanded && (
-    <div className="flex flex-col items-center gap-3 mb-2 transition-all duration-300">
-      {/* 📸 Upload Receipt */}
-      <UploadReceipt />
-
-      {/* 🎤 Record Audio */}
-      <UploadAudio />
-
-      {/* ✏️ Manual Entry */}
-      <button
-        onClick={() => setShowForm(true)}
-        aria-label="Add transaction manually"
-        className="rounded-full w-12 h-12 flex items-center justify-center shadow-lg transition min-h-[48px] min-w-[48px]"
-        style={{
-          backgroundColor: "var(--bg-card)",
-          color: "var(--accent-primary)",
-        }}
-        title="Add Manually"
-      >
-        <FaEdit className="text-lg" />
-      </button>
-    </div>
-  )}
-
-  {/* ➕ Main Expand Button */}
+  {uploadOptionsOpened && <UploadReceipt triggerVisible={expanded} />}
+  {uploadOptionsOpened && <UploadAudio triggerVisible={expanded} />}
   <button
-    onClick={() => setExpanded((prev) => !prev)}
-    aria-label={expanded ? "Close add transaction menu" : "Open add transaction menu"}
+    type="button"
+    onClick={() => {
+      setUploadOptionsOpened(true);
+      setExpanded((prev) => !prev);
+    }}
+    aria-label={expanded ? "Close receipt and audio options" : "Receipt and audio options"}
     aria-expanded={expanded}
+    className="min-h-[44px] rounded-full border border-[var(--border-primary)] bg-[var(--bg-card)] px-3 text-xs font-semibold text-[var(--text-primary)] shadow-lg"
+  >
+    {expanded ? "Close options" : "Receipt / audio"}
+  </button>
+
+  {/* Main add button */}
+  <button
+    onClick={() => { setExpanded(false); setShowForm(true); }}
+    aria-label="Add transaction manually"
     className="rounded-full w-14 h-14 flex items-center justify-center shadow-2xl transition min-h-[56px] min-w-[56px]"
     style={{
       backgroundColor: "var(--accent-primary)",
       color: "var(--text-inverse)",
     }}
   >
-    <FaPlus
-      className={`text-xl transform transition-transform ${
-        expanded ? "rotate-45" : ""
-      }`}
-    />
+    <FaPlus className="text-xl" />
   </button>
 </div>
 
@@ -906,18 +893,14 @@ const stopRecording = () => {
         )}
         {/* ✅ Transaction Form Modal */}
         {showForm && (
-          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 overflow-y-auto">
-            <div className="bg-indigo-900/90 backdrop-blur-xl rounded-2xl p-6 w-full max-w-2xl relative shadow-xl border border-white/20 my-8 max-h-[90vh] overflow-y-auto">
-              <button
-                onClick={() => setShowForm(false)}
-                className="absolute top-3 right-3 text-white hover:text-yellow-300 text-xl z-10"
-              >
-                ✖
-              </button>
+          <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4">
+            <div role="dialog" aria-modal="true" aria-label="Add transaction" className="max-h-[100dvh] w-full max-w-2xl overflow-y-auto rounded-t-2xl bg-[var(--bg-secondary)] shadow-xl sm:max-h-[90dvh] sm:rounded-2xl">
               <TransactionForm
-                onCreated={() => {
-                  setShowForm(false);
-                  router.push("/transactions");
+                onCreated={(keepOpen) => {
+                  if (!keepOpen) {
+                    setShowForm(false);
+                    void router.push("/transactions");
+                  }
                 }}
                 onCancel={() => setShowForm(false)}
               />

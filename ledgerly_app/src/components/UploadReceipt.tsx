@@ -15,7 +15,7 @@ interface SimpleCategory {
   name?: string;
 }
 
-export default function UploadReceipt() {
+export default function UploadReceipt({ triggerVisible = true }: { triggerVisible?: boolean }) {
   const [showPickerModal, setShowPickerModal] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -116,11 +116,14 @@ export default function UploadReceipt() {
   return (
     <>
       <button
+        type="button"
+        aria-label="Add transaction from receipt"
+        hidden={!triggerVisible}
         onClick={() => {
           setShowPickerModal(true);
           if (!isMobileDevice) toast('📁 Only file upload available on desktop.');
         }}
-        className="bg-green-400 text-indigo-900 rounded-full w-14 h-14 flex items-center justify-center shadow-lg hover:bg-green-300 transition"
+        className={`${triggerVisible ? 'flex' : 'hidden'} bg-green-400 text-indigo-900 rounded-full w-14 h-14 items-center justify-center shadow-lg hover:bg-green-300 transition`}
       >
         📷
       </button>

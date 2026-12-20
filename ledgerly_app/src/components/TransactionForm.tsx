@@ -7,13 +7,14 @@ import { Category } from "@/models/category";
 import { getUserCategory } from "@/services/category";
 import { parseTransaction } from "@/services/ai";
 import toast from "react-hot-toast";
-import NeumorphicSelect from "./NeumorphicSelect";
+import TransactionPicker from "./TransactionPicker";
 import NeumorphicInput from "./NeumorphicInput";
 import ModernButton from "./NeumorphicButton";
 import TagInput from "./TagInput";
 import SegmentedControl from "./SegmentedControl";
 import { useTheme } from "@/context/ThemeContext";
 import { RiArrowDownSLine, RiArrowUpSLine, RiSparklingLine } from "react-icons/ri";
+import dayjs from "dayjs";
 
 type TransactionFormData = Omit<Transaction, "id">;
 type ComposerType = "expense" | "income" | "transfer";
@@ -34,14 +35,14 @@ export default function TransactionForm({
   onCancel,
   openAiImportSignal,
 }: {
-  onCreated: () => void;
+  onCreated: (keepOpen?: boolean) => void;
   transaction?: Transaction;
   onUpdated?: () => void;
   onCancel?: () => void;
   openAiImportSignal?: number;
 }) {
   const { theme } = useTheme();
-  const today = new Date().toISOString().split("T")[0];
+  const today = dayjs().format("YYYY-MM-DD");
   const normalizeType = useCallback(
     (type?: Transaction["type"]): ComposerType =>
       type === "income" ? "income" : type === "transfer" || type === "savings" ? "transfer" : "expense",
@@ -66,13 +67,17 @@ export default function TransactionForm({
   const [showImportPopup, setShowImportPopup] = useState(false);
   const [importInput, setImportInput] = useState("");
   const [importLoading, setImportLoading] = useState(false);
-  const [advancedOpen, setAdvancedOpen] = useState(false);
-  const [submitMode, setSubmitMode] = useState<"save" | "saveAndAdd">("save");
+  const [advancedOpen, setAdvancedOpen] = useState(Boolean(transaction?.tags?.length || (transaction?.status && transaction.status !== "posted")));
+  const [saving, setSaving] = useState(false);
+  const [optionsState, setOptionsState] = useState<"loading" | "ready" | "error">("loading");
+  const [optionsRetry, setOptionsRetry] = useState(0);
+  const [defaultsLoaded, setDefaultsLoaded] = useState(false);
   const [kind, setKind] = useState<ComposerType>(transaction ? normalizeType(transaction.type) : "expense");
   const [toAccountId, setToAccountId] = useState("");
   const [lastDefaults, setLastDefaults] = useState<LastDefaults>({});
   const [lastDraft, setLastDraft] = useState<Partial<TransactionFormData> | null>(null);
-  const previousAiSignal = useRef<number | undefined>(openAiImportSignal);
+  const previousAiSignal = useRef<number | undefined>(0);
+  const defaultsApplied = useRef(false);
 
   const amountValue = Number(form.amount || 0);
   const amountError = !form.amount
@@ -87,23 +92,21 @@ export default function TransactionForm({
     return date.toISOString();
   };
 
-  const applySmartDefaults = useCallback((defaults: LastDefaults) => {
-    setForm((previous) => ({
-      ...previous,
-      accountId: defaults.accountId || previous.accountId,
-      categoryId: defaults.categoryId || previous.categoryId,
-      tagIds: defaults.tagIds || previous.tagIds || [],
-    }));
-  }, []);
-
   useEffect(() => {
     const fetchData = async () => {
-      const [accRes, catRes] = await Promise.all([getUserAccount(), getUserCategory()]);
-      setAccounts(accRes);
-      setCategories(catRes);
+      setOptionsState("loading");
+      try {
+        const [accRes, catRes] = await Promise.all([getUserAccount(), getUserCategory()]);
+        setAccounts(accRes);
+        setCategories(catRes);
+        setOptionsState("ready");
+      } catch (error) {
+        console.error("Failed to load transaction choices", error);
+        setOptionsState("error");
+      }
     };
     void fetchData();
-  }, []);
+  }, [optionsRetry]);
 
   useEffect(() => {
     try {
@@ -111,9 +114,6 @@ export default function TransactionForm({
       if (storedDefaults) {
         const parsed = JSON.parse(storedDefaults) as LastDefaults;
         setLastDefaults(parsed);
-        if (!transaction) {
-          applySmartDefaults(parsed);
-        }
       }
 
       const storedDraft = localStorage.getItem(LAST_DRAFT_KEY);
@@ -123,8 +123,22 @@ export default function TransactionForm({
       }
     } catch (error) {
       console.error("Failed to restore form defaults", error);
+    } finally {
+      setDefaultsLoaded(true);
     }
-  }, [applySmartDefaults, transaction]);
+  }, []);
+
+  useEffect(() => {
+    if (!defaultsLoaded || optionsState !== "ready" || transaction || defaultsApplied.current) return;
+    defaultsApplied.current = true;
+    setForm((previous) => ({
+      ...previous,
+      accountId: accounts.find((account) => account.id === lastDefaults.accountId)?.id || previous.accountId,
+      categoryId: categories.some((category) => category.id === lastDefaults.categoryId && category.type === previous.type)
+        ? lastDefaults.categoryId : previous.categoryId,
+      tagIds: lastDefaults.tagIds || previous.tagIds || [],
+    }));
+  }, [accounts, categories, defaultsLoaded, lastDefaults, optionsState, transaction]);
 
   useEffect(() => {
     if (!transaction) return;
@@ -141,6 +155,7 @@ export default function TransactionForm({
       type: normalizeType(transaction.type),
       toAccountId: transaction.toAccountId || undefined,
     });
+    setAdvancedOpen(Boolean(transaction.tags?.length || (transaction.status && transaction.status !== "posted")));
 
     if (transaction.type === "transfer" || transaction.type === "savings") {
       setKind("transfer");
@@ -165,7 +180,6 @@ export default function TransactionForm({
       categoryId: kind === "transfer" ? undefined : previous.categoryId,
       toAccountId: kind === "transfer" ? previous.toAccountId : undefined,
     }));
-
     if (kind !== "transfer") {
       setToAccountId("");
     }
@@ -189,14 +203,6 @@ export default function TransactionForm({
     setToAccountId("");
     setAdvancedOpen(false);
   }, [normalizeType, today]);
-
-  const resetForm = useCallback(() => {
-    applyFormReset({
-      accountId: lastDefaults.accountId || "",
-      categoryId: lastDefaults.categoryId || "",
-      tagIds: lastDefaults.tagIds || [],
-    });
-  }, [applyFormReset, lastDefaults.accountId, lastDefaults.categoryId, lastDefaults.tagIds]);
 
   const clearFormToEmpty = useCallback(() => {
     applyFormReset();
@@ -239,6 +245,7 @@ export default function TransactionForm({
       amount: lastDraft.amount || "",
       description: lastDraft.description || "",
     }));
+    setAdvancedOpen(Boolean(lastDraft.tagIds?.length || (lastDraft.status && lastDraft.status !== "posted")));
 
     if (lastDraft.type === "transfer" || lastDraft.type === "savings") {
       setKind("transfer");
@@ -268,10 +275,10 @@ export default function TransactionForm({
       { value: "", label: "Uncategorized" },
       ...categoryOptions.filter((option) => {
       const category = categories.find((item) => item.id === option.value);
-      return category?.type === kind;
+      return category?.type === kind || (transaction?.categoryId === option.value && form.categoryId === option.value);
       }),
     ];
-  }, [categories, categoryOptions, kind]);
+  }, [categories, categoryOptions, kind, transaction, form.categoryId]);
 
   const accountOptions = useMemo(
     () =>
@@ -295,8 +302,14 @@ export default function TransactionForm({
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const submitter = (e.nativeEvent as SubmitEvent).submitter;
+    const saveAndAdd = submitter instanceof HTMLButtonElement && submitter.value === "saveAndAdd";
 
-    if (!form.accountId) {
+    if (optionsState !== "ready") {
+      toast.error("Please load accounts and categories before saving.");
+      return;
+    }
+    if (!accounts.some((account) => account.id === form.accountId)) {
       toast.error("Please select an account.");
       return;
     }
@@ -305,15 +318,23 @@ export default function TransactionForm({
       toast.error(amountError);
       return;
     }
+    if (!form.transactionDate) {
+      toast.error("Please select a transaction date.");
+      return;
+    }
 
-    if (kind === "transfer" && !toAccountId) {
+    if (kind === "transfer" && (!toAccountId || toAccountId === form.accountId || !accounts.some((account) => account.id === toAccountId))) {
       toast.error("Please select the destination account.");
+      return;
+    }
+    if (kind !== "transfer" && form.categoryId && !filteredCategoryOptions.some((option) => option.value === form.categoryId)) {
+      toast.error("Please select a valid category.");
       return;
     }
 
     const payload: TransactionFormData = {
       accountId: form.accountId,
-      categoryId: kind === "transfer" ? undefined : form.categoryId || undefined,
+      categoryId: kind === "transfer" ? undefined : form.categoryId || (transaction ? null : undefined),
       amount: form.amount,
       description: form.description,
       transactionDate: toISOStringWithoutOffset(form.transactionDate),
@@ -327,6 +348,7 @@ export default function TransactionForm({
     };
 
     try {
+      setSaving(true);
       const request = transaction
         ? updateTransaction(transaction.id, payload)
         : createTransaction(payload);
@@ -343,18 +365,22 @@ export default function TransactionForm({
         onUpdated?.();
         onCancel?.();
       } else {
-        onCreated();
-        if (submitMode === "saveAndAdd") {
-          resetForm();
+        onCreated(saveAndAdd);
+        if (saveAndAdd) {
+          applyFormReset({
+            accountId: payload.accountId,
+            categoryId: payload.categoryId,
+            tagIds: payload.tagIds,
+            type: payload.type,
+          });
         } else {
           onCancel?.();
-          resetForm();
         }
       }
     } catch (error) {
       console.error("Transaction submission failed", error);
     } finally {
-      setSubmitMode("save");
+      setSaving(false);
     }
   };
 
@@ -362,10 +388,12 @@ export default function TransactionForm({
     (event: KeyboardEvent) => {
       if (event.key === "Escape" && onCancel) {
         event.preventDefault();
-        onCancel();
+        event.stopPropagation();
+        if (showImportPopup) setShowImportPopup(false);
+        else onCancel();
       }
     },
-    [onCancel]
+    [onCancel, showImportPopup]
   );
 
   useEffect(() => {
@@ -444,45 +472,31 @@ export default function TransactionForm({
                   { value: "transfer", label: "Transfer", icon: "🔁" },
                 ]}
                 value={kind}
-                onChange={(value) => setKind(value as ComposerType)}
+                onChange={(value) => {
+                  const nextKind = value as ComposerType;
+                  if (nextKind !== kind) {
+                    setForm((previous) => ({ ...previous, categoryId: undefined }));
+                    setKind(nextKind);
+                  }
+                }}
                 size="md"
               />
             </div>
             <div className="space-y-2">
-              <label className="text-sm font-semibold text-[var(--text-primary)]">Amount *</label>
+              <label htmlFor="transaction-amount" className="text-sm font-semibold text-[var(--text-primary)]">Amount *</label>
               <NeumorphicInput
+                id="transaction-amount"
                 type="number"
+                inputMode="decimal"
+                step="any"
                 value={form.amount}
                 placeholder="0.00"
                 onChange={(value) => setForm((previous) => ({ ...previous, amount: value }))}
                 theme={theme}
               />
-              {amountError ? (
+              {amountError && form.amount ? (
                 <p className="text-xs font-medium text-[var(--color-error)]">{amountError}</p>
-              ) : (
-                <p className="text-xs text-[var(--text-muted)]">Use a positive number for faster validation.</p>
-              )}
-            </div>
-          </div>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div className="space-y-2">
-              <label className="text-sm font-semibold text-[var(--text-primary)]">Transaction date *</label>
-              <NeumorphicInput
-                type="date"
-                value={form.transactionDate}
-                onChange={(value) => setForm((previous) => ({ ...previous, transactionDate: value }))}
-                theme={theme}
-              />
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-semibold text-[var(--text-primary)]">Description</label>
-              <NeumorphicInput
-                type="text"
-                value={form.description || ""}
-                placeholder="Optional notes"
-                onChange={(value) => setForm((previous) => ({ ...previous, description: value }))}
-                theme={theme}
-              />
+              ) : null}
             </div>
           </div>
         </section>
@@ -496,23 +510,28 @@ export default function TransactionForm({
               <label className="text-sm font-semibold text-[var(--text-primary)]">
                 {kind === "transfer" ? "From account *" : "Account *"}
               </label>
-              <NeumorphicSelect
+              <TransactionPicker
+                label={kind === "transfer" ? "From account" : "Account"}
                 value={form.accountId}
-                onChange={(value) => setForm((previous) => ({ ...previous, accountId: value }))}
+                onChange={(value) => {
+                  setForm((previous) => ({ ...previous, accountId: value }));
+                  if (value === toAccountId) setToAccountId("");
+                }}
                 options={accountOptions}
                 placeholder="Select account"
-                theme={theme}
+                disabled={optionsState !== "ready"}
               />
             </div>
             {kind !== "transfer" && (
               <div className="space-y-2">
                 <label className="text-sm font-semibold text-[var(--text-primary)]">Category</label>
-                <NeumorphicSelect
+                <TransactionPicker
+                  label="Category"
                   value={form.categoryId || ""}
                   onChange={(value) => setForm((previous) => ({ ...previous, categoryId: value || undefined }))}
                   options={filteredCategoryOptions}
                   placeholder="Uncategorized (optional)"
-                  theme={theme}
+                  disabled={optionsState !== "ready"}
                 />
               </div>
             )}
@@ -521,25 +540,50 @@ export default function TransactionForm({
           {kind === "transfer" && (
             <div className="space-y-2">
               <label className="text-sm font-semibold text-[var(--text-primary)]">To account *</label>
-              <NeumorphicSelect
+              <TransactionPicker
+                label="To account"
                 value={toAccountId}
                 onChange={(value) => setToAccountId(value)}
                 options={destinationOptions}
                 placeholder="Select destination"
-                theme={theme}
+                disabled={optionsState !== "ready"}
               />
             </div>
           )}
 
           <div className="space-y-2">
-            <label className="text-sm font-semibold text-[var(--text-primary)]">Tags</label>
-            <TagInput
-              value={form.tagIds || []}
-              onChange={(tagIds) => setForm((previous) => ({ ...previous, tagIds }))}
-              placeholder="Add tags to organize this transaction"
+            <label htmlFor="transaction-date" className="text-sm font-semibold text-[var(--text-primary)]">Transaction date *</label>
+            <NeumorphicInput
+              id="transaction-date"
+              type="date"
+              value={form.transactionDate}
+              onChange={(value) => setForm((previous) => ({ ...previous, transactionDate: value }))}
+              theme={theme}
             />
           </div>
+          {optionsState === "loading" && <p role="status">Loading accounts and categories...</p>}
+          {optionsState === "ready" && accounts.length === 0 && (
+            <p className="text-sm text-[var(--text-secondary)]">Add an account on the Accounts page before saving a transaction.</p>
+          )}
+          {optionsState === "error" && (
+            <div role="alert" className="text-sm text-[var(--color-error)]">
+              Could not load accounts and categories.{" "}
+              <button type="button" className="underline" onClick={() => setOptionsRetry((value) => value + 1)}>Try again</button>
+            </div>
+          )}
         </section>
+
+        <div className="space-y-2">
+          <label htmlFor="transaction-description" className="text-sm font-semibold text-[var(--text-primary)]">Description</label>
+          <NeumorphicInput
+            id="transaction-description"
+            type="text"
+            value={form.description || ""}
+            placeholder="Optional notes"
+            onChange={(value) => setForm((previous) => ({ ...previous, description: value }))}
+            theme={theme}
+          />
+        </div>
 
         <section className="space-y-3">
           <button
@@ -548,11 +592,19 @@ export default function TransactionForm({
             className="dashboard-filter-pill inline-flex items-center gap-2"
           >
             {advancedOpen ? <RiArrowUpSLine /> : <RiArrowDownSLine />}
-            Advanced
+            More details{(form.tagIds?.length || 0) > 0 ? ` (${form.tagIds?.length} tags)` : ""}
           </button>
 
           {advancedOpen && (
             <div className="rounded-2xl border border-[var(--border-primary)] bg-[var(--bg-card-hover)]/60 p-4">
+              <div className="mb-4 space-y-2">
+                <label className="text-sm font-semibold text-[var(--text-primary)]">Tags</label>
+                <TagInput
+                  value={form.tagIds || []}
+                  onChange={(tagIds) => setForm((previous) => ({ ...previous, tagIds }))}
+                  placeholder="Add tags to organize this transaction"
+                />
+              </div>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div className="space-y-2">
                   <label className="text-sm font-semibold text-[var(--text-primary)]">Status</label>
@@ -572,8 +624,9 @@ export default function TransactionForm({
 
                 {form.status === "pending" && (
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-[var(--text-primary)]">Expected post date</label>
+                    <label htmlFor="transaction-expected-date" className="text-sm font-semibold text-[var(--text-primary)]">Expected post date</label>
                     <NeumorphicInput
+                        id="transaction-expected-date"
                       type="date"
                       value={form.expectedPostDate || ""}
                       onChange={(value) => setForm((previous) => ({ ...previous, expectedPostDate: value }))}
@@ -587,23 +640,15 @@ export default function TransactionForm({
         </section>
 
         <div className="flex flex-wrap gap-2 border-t border-[var(--border-primary)] pt-4">
-          <ModernButton
-            type="submit"
-            theme={theme}
-            className="flex-1 min-w-[180px] bg-[var(--accent-primary)] text-[var(--text-inverse)] shadow-none hover:bg-[var(--accent-primary-hover)]"
-          >
-            {transaction ? "Save changes" : "Save transaction"}
-          </ModernButton>
-
           {!transaction && (
-            <ModernButton
+            <button
               type="submit"
-              theme={theme}
-              onClick={() => setSubmitMode("saveAndAdd")}
-              className="bg-[var(--bg-card-hover)] text-[var(--text-primary)] shadow-none"
+              value="saveAndAdd"
+              disabled={saving || optionsState !== "ready"}
+              className="min-h-[44px] rounded-xl bg-[var(--bg-card-hover)] px-4 py-2 font-medium text-[var(--text-primary)] disabled:opacity-50"
             >
               Save & add another
-            </ModernButton>
+            </button>
           )}
 
           {!transaction && (
@@ -637,6 +682,16 @@ export default function TransactionForm({
             leftIcon={<RiSparklingLine />}
           >
             AI import
+          </ModernButton>
+        </div>
+        <div className="sticky bottom-0 z-10 bg-[var(--bg-secondary)] pt-2" style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}>
+          <ModernButton
+            type="submit"
+            theme={theme}
+            disabled={saving || optionsState !== "ready"}
+            className="min-h-[48px] w-full bg-[var(--accent-primary)] text-[var(--text-inverse)] shadow-none hover:bg-[var(--accent-primary-hover)]"
+          >
+            {transaction ? "Save changes" : "Save transaction"}
           </ModernButton>
         </div>
       </form>

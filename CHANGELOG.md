@@ -1,8 +1,12 @@
 # Changelog
 
 ## Unreleased
+### Changed
+- Streamlined mobile transaction entry with direct manual add, viewport-safe account and category pickers, and separate receipt/audio access.
+- Kept the optional description field visible in the main transaction form.
 
 ### Fixed
+- Kept Save & add another open with the newly saved selections, and prevented unavailable remembered choices from being submitted.
 - Prevented expired-session refresh requests from waiting on themselves and leaving concurrent requests stuck.
 - Added a recoverable connection state for unavailable backends instead of showing a guest identity or logging users out on transient failures.
 - Made missing refresh cookies return 401 and database errors from the session endpoint surface as server errors.

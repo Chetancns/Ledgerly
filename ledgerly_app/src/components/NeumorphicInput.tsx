@@ -6,6 +6,9 @@ type NeumorphicInputProps = {
   placeholder?: string;
   type?: string;
   theme?: "dark" | "light";
+  id?: string;
+  inputMode?: "decimal";
+  step?: string;
 };
 
 export default function NeumorphicInput({
@@ -14,6 +17,9 @@ export default function NeumorphicInput({
   placeholder = "",
   type = "text",
   theme = "dark",
+  id,
+  inputMode,
+  step,
 }: NeumorphicInputProps) {
   const isDark = theme === "dark";
 
@@ -36,6 +42,9 @@ export default function NeumorphicInput({
     >
       <motion.input
         type={type}
+        id={id}
+        inputMode={inputMode}
+        step={step}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {

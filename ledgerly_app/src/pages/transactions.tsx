@@ -68,7 +68,7 @@ export default function Transactions() {
   const [bulkTag, setBulkTag] = useState("all");
 
   const [editing, setEditing] = useState<Transaction | null>(null);
-  const [showComposer, setShowComposer] = useState(true);
+  const [showComposer, setShowComposer] = useState(false);
   const [aiSignal, setAiSignal] = useState(0);
 
   const [hideBalances, setHideBalances] = useState(true);
@@ -128,7 +128,10 @@ export default function Transactions() {
         setEditing(null);
         setShowComposer(true);
       }
-      if (e.key === "Escape") setShowComposer(false);
+      if (e.key === "Escape") {
+        setShowComposer(false);
+        setAiSignal(0);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -202,6 +205,7 @@ export default function Transactions() {
   const handleComposerBackdropClick = () => {
     if (!editing) {
       setShowComposer(false);
+      setAiSignal(0);
     }
   };
 
@@ -433,6 +437,7 @@ export default function Transactions() {
                   onClick={() => {
                     setEditing(null);
                     setShowComposer(false);
+                    setAiSignal(0);
                   }}
                   className="rounded-full border border-[var(--border-primary)] p-2"
                   aria-label="Close drawer"
@@ -453,6 +458,7 @@ export default function Transactions() {
                   onCancel={() => {
                     setEditing(null);
                     setShowComposer(false);
+                    setAiSignal(0);
                   }}
                   openAiImportSignal={aiSignal}
                 />

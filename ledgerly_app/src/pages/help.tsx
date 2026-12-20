@@ -123,15 +123,13 @@ const sections: HelpSection[] = [
         </ul>
         <div className="mt-3 p-3 bg-purple-500/20 rounded-lg border border-purple-400/30">
           <p className="text-sm">
-            <b>Note:</b> For normal transactions, the type is automatically determined from the selected category. 
-            You only need to select the type manually for <b>Transfer</b> transactions.
+            Choose the transaction type first. Category choices are filtered by the selected type.
           </p>
         </div>
         
         <h3 className="font-semibold mt-4 text-yellow-700 dark:text-yellow-200">3.2. Creating a Transaction</h3>
         <ul className="list-disc ml-6 space-y-1.5 text-gray-700 dark:text-white/90">
-          <li>Go to the <b>Transactions</b> page.</li>
-          <li>Click <b className="text-yellow-600 dark:text-yellow-300">Add Transaction</b> button (+ icon).</li>
+          <li>Tap the global <b className="text-yellow-600 dark:text-yellow-300">+</b> button, or use <b>Add transaction</b> on the Transactions page.</li>
           <li>Fill in the form with:
             <ul className="list-disc ml-6 mt-1.5">
               <li><b>Amount</b>: Transaction value</li>
@@ -143,6 +141,9 @@ const sections: HelpSection[] = [
           </li>
           <li>For <b>Savings</b> and <b>Transfer</b>, choose the destination account.</li>
           <li>Save to record the transaction.</li>
+          <li>Account and category choices open in a scrollable picker; tap search only if needed. Recent selections are remembered on this device when still available.</li>
+          <li>Use <b>More details</b> for tags and status, or <b>Save &amp; add another</b> to keep entering transactions.</li>
+          <li>For receipt or audio entry, use the separate <b>Receipt / audio</b> control near the + button.</li>
         </ul>
       </div>
     ),

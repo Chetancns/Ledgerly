@@ -15,7 +15,7 @@ interface SimpleCategory {
   name?: string;
 }
 
-export default function UploadAudio() {
+export default function UploadAudio({ triggerVisible = true }: { triggerVisible?: boolean }) {
   const [showPickerModal, setShowPickerModal] = useState(false);
   const [previewAudio, setPreviewAudio] = useState<string | null>(null);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
@@ -146,8 +146,11 @@ export default function UploadAudio() {
   return (
     <>
       <button
+        type="button"
+        aria-label="Add transaction from audio"
+        hidden={!triggerVisible}
         onClick={() => setShowPickerModal(true)}
-        className="bg-purple-400 text-indigo-900 rounded-full w-14 h-14 flex items-center justify-center shadow-lg hover:bg-purple-300 transition"
+        className={`${triggerVisible ? 'flex' : 'hidden'} bg-purple-400 text-indigo-900 rounded-full w-14 h-14 items-center justify-center shadow-lg hover:bg-purple-300 transition`}
       >
         🎤
       </button>
